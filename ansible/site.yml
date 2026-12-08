@@ -78,6 +78,12 @@
     # this block removes. git has the same shape ten tasks further on:
     # openrag checks its chart out with ansible.builtin.git.
     #
+    # OpenShell needs helm too: it installs its gateway with the helm CLI.
+    # Until 2eb3c9a made OpenShell the default, every cluster that enabled it
+    # also ran openrag, so this check covered it by accident. A run with
+    # openrag and milvus off - as this check's own message used to suggest -
+    # then failed half an hour in, at the openshell role's backstop check.
+    #
     # Gated two ways, and deliberately NOT tags: [always] like the rest of
     # this section. The variable gate means a run that deploys neither role
     # is never asked for a tool it will not use; the tag gate means
@@ -99,27 +105,37 @@
       changed_when: false
       failed_when: false
       check_mode: false
-      when: (deploy_openrag | default(false) | bool) or (deploy_milvus | default(false) | bool)
-      tags: [openrag, rag, milvus, vector-store]
+      when: >-
+        (deploy_openrag | default(false) | bool) or (deploy_milvus | default(false) | bool)
+        or ((deploy_openshell | default(true) | bool)
+            and (omnigent_sandbox_provider | default('openshell')) == 'openshell')
+      tags: [openrag, rag, milvus, vector-store, openshell, agents]
 
-    - name: Require helm when openrag or milvus is deployed
+    - name: Require helm when openrag, milvus or openshell is deployed
       ansible.builtin.assert:
         that: preflight_helm.rc | default(1) == 0
         fail_msg: >-
-          helm is not on PATH. This run deploys openrag and/or milvus, the
-          only two roles that need it - both use kubernetes.core.helm, which
-          shells out to the binary rather than bundling it.
+          helm is not on PATH, and this run needs it for:
+          {{ (['openrag' if deploy_openrag | default(false) | bool else '',
+               'milvus' if deploy_milvus | default(false) | bool else '',
+               'openshell' if ((deploy_openshell | default(true) | bool)
+                  and (omnigent_sandbox_provider | default('openshell')) == 'openshell') else ''])
+             | select | join(', ') }}.
           On a RHEL control host, which the bastion usually is, take Red Hat's
           build from the same mirror this repo already uses for oc-mirror:
           "sudo curl -fsSL -o /usr/local/bin/helm
           https://mirror.openshift.com/pub/openshift-v4/x86_64/clients/helm/latest/helm-linux-amd64
           && sudo chmod +x /usr/local/bin/helm".
           On macOS, "brew install helm". Then re-run.
-          To deploy everything else and leave these two out instead, set
-          deploy_openrag=false and deploy_milvus=false.
+          To leave them out instead, set deploy_openrag=false and
+          deploy_milvus=false, plus deploy_openshell=false with
+          omnigent_sandbox_provider=kubernetes.
         quiet: true
-      when: (deploy_openrag | default(false) | bool) or (deploy_milvus | default(false) | bool)
-      tags: [openrag, rag, milvus, vector-store]
+      when: >-
+        (deploy_openrag | default(false) | bool) or (deploy_milvus | default(false) | bool)
+        or ((deploy_openshell | default(true) | bool)
+            and (omnigent_sandbox_provider | default('openshell')) == 'openshell')
+      tags: [openrag, rag, milvus, vector-store, openshell, agents]
 
     - name: Look for the git CLI
       ansible.builtin.command:
