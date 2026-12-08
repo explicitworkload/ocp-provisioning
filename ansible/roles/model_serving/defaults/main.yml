@@ -280,3 +280,9 @@ model_hf_token: >-
 # ignored: there is nothing to disambiguate, and pinning would only add a
 # way for the selector to be wrong.
 model_gpu_instance_type: "{{ gpu_serving_instance_type | default('') }}"
+
+# How long writes to KServe objects keep retrying while its admission
+# webhooks' certificate settles on a fresh RHOAI install. See the note above
+# "Create vLLM CUDA ServingRuntime" in tasks/main.yml. 12 x 10s = 2 minutes.
+model_kserve_webhook_retries: 12
+model_kserve_webhook_delay: 10

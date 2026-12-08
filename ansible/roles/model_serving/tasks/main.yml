@@ -379,6 +379,19 @@
   register: vllm_runtime_yaml
   changed_when: false
 
+# Every write below goes through KServe's admission webhooks, and on a fresh
+# RHOAI install those webhooks' serving certificate is still being issued or
+# rotated when this role first reaches them. sandbox502 failed here 48
+# minutes in: the ServingRuntime create went through, and the label two
+# seconds later was refused with
+#
+#   failed calling webhook "servingruntime.kserve-webhook-server.validator":
+#   tls: failed to verify certificate: x509: certificate signed by unknown authority
+#
+# which settles on its own within a minute or two. So each write retries
+# (model_kserve_webhook_retries x model_kserve_webhook_delay, about two
+# minutes) instead of ending the run; a genuinely bad spec still fails, just
+# that much later.
 - name: Create vLLM CUDA ServingRuntime in model namespace
   kubernetes.core.k8s:
     context: "{{ ocp_context or omit }}"
@@ -386,6 +399,10 @@
     apply: true
     namespace: "{{ model_namespace }}"
     definition: "{{ vllm_runtime_yaml.stdout | from_yaml_all | list }}"
+  register: kserve_write
+  until: kserve_write is not failed
+  retries: "{{ model_kserve_webhook_retries }}"
+  delay: "{{ model_kserve_webhook_delay }}"
 
 - name: Label ServingRuntime with template name
   ansible.builtin.command:
@@ -396,6 +413,10 @@
       opendatahub.io/template-name=vllm-cuda-runtime-template
       --overwrite
   changed_when: false
+  register: kserve_write
+  until: kserve_write.rc == 0
+  retries: "{{ model_kserve_webhook_retries }}"
+  delay: "{{ model_kserve_webhook_delay }}"
 
 - name: Annotate ServingRuntime for dashboard recognition
   ansible.builtin.command:
@@ -408,6 +429,10 @@
       opendatahub.io/template-display-name="vLLM NVIDIA GPU ServingRuntime for KServe"
       --overwrite
   changed_when: false
+  register: kserve_write
+  until: kserve_write.rc == 0
+  retries: "{{ model_kserve_webhook_retries }}"
+  delay: "{{ model_kserve_webhook_delay }}"
 
 # Only the hf:// presets need any of this; the modelcar presets pull an OCI
 # image and never touch Hugging Face.
@@ -568,6 +593,10 @@
                          if (model_gpu_instance_type | default('') | trim | length) > 0
                          and (gpu_types_ranked | default([]) | length) > 1
                          else {}) }}
+  register: kserve_write
+  until: kserve_write is not failed
+  retries: "{{ model_kserve_webhook_retries }}"
+  delay: "{{ model_kserve_webhook_delay }}"
 
 - name: Wait for InferenceService to be ready
   kubernetes.core.k8s_info:
