@@ -231,19 +231,18 @@ Needs only `ec2:DescribeInstances`, `ec2:StopInstances`, `ec2:StartInstances`.
 
 Leave empty in the sample and supply them one of these ways:
 
-1. **Already in the cluster.** If the `ops-dashboard-aws` Secret exists in
+1. **Let `./run.sh` ask.** Its setup questions offer these keys, read them
+   without echo, and save them to your untracked `all.yml` at mode 600. Run
+   `./run.sh` with no arguments and answer `n` to reach the question on a
+   later run.
+2. **Already in the cluster.** If the `ops-dashboard-aws` Secret exists in
    the dashboard namespace it is used as-is and these can stay empty.
-2. **At runtime, kept out of shell history:**
-   ```
-   read -rs AWS_KEY; read -rs AWS_SECRET
-   ansible-playbook site.yml --tags dashboard \
-     -e dashboard_aws_access_key_id="$AWS_KEY" \
-     -e dashboard_aws_secret_access_key="$AWS_SECRET"
-   ```
 3. **From a vault file** (`ansible/**/vault.yml` is gitignored):
    ```
-   ansible-playbook site.yml -e @vault.yml --tags dashboard
+   ./run.sh --tags dashboard -e @vault.yml
    ```
+
+Then `./run.sh --tags dashboard` applies them.
 
 When set, these overwrite the cluster Secret. The cluster's own machine-api
 credential is deliberately NOT reused: scaling uses `ec2:RunInstances` /
@@ -327,9 +326,10 @@ An open-source meta-harness that orchestrates agent CLIs — Claude Code,
 Codex, Cursor, Pi — behind one server with policies, sandboxing and live
 session sharing. <https://omnigent.ai>, Apache-2.0.
 
-Logs in with your OpenShift identity through an `oauth-proxy`, and gets its
-models from the cluster's own LiteLLM, so it needs no provider key of its
-own. Needs the `litellm` role to have run.
+Gets its models from the cluster's own LiteLLM, through a key limited to
+the models that work with Claude Code, so it needs no provider key of its own.
+Needs the `litellm` role to have run. How you sign in depends on
+`omnigent_auth` below. Full guide: [docs/agents.md](../docs/agents.md).
 
 ### `omnigent_sandboxes`
 
@@ -339,12 +339,31 @@ Pods and Secrets THERE and nowhere else, deliberately without `pods/exec` —
 but the code those Pods run is written by a model, so this is a real decision
 rather than a default to skim past.
 
-False keeps agents in the server pod and grants nothing.
+Where those sessions run is `omnigent_sandbox_provider` below. False keeps
+agents in the server pod and grants nothing.
 
 ### `omnigent_version`
 
-Pinned, and not to `latest`: this is v0.1.x software that runs LLM-authored
-code with real credentials.
+The upstream server release used on the `kubernetes` provider, pinned and
+never `latest`: this software runs model-written code with real credentials.
+The `openshell` provider uses the aicatalyst fork instead, pinned in the role's
+defaults as `omnigent_openshell_image`.
+
+### `omnigent_auth`
+
+How you sign in, and it **follows `omnigent_sandboxes`**. Leave it as the
+sample has it.
+
+- sandboxes on (the default): `false`, meaning Omnigent's own accounts. The
+  `admin` password is generated on first boot and shown in the end-of-run
+  summary and on the Ops Dashboard's Access page.
+- sandboxes off: `true`, meaning OpenShift sign-in through an oauth-proxy.
+
+The two can't be combined. OpenShift sign-in can't mint the token a sandbox's
+runner needs, so every session would fail its first callback with HTTP 401.
+The role refuses `omnigent_auth: true` with sandboxes on. An older `all.yml`
+that sets it to `true` stops the run with `Refuse header auth together with
+managed sandboxes`; delete that line.
 
 ### `omnigent_sandbox_provider`
 
@@ -442,6 +461,13 @@ it. It is plaintext and unauthenticated, with no Route, reachable only
 in-cluster; see `openshell_disable_tls` in `roles/openshell/defaults` for
 what that trades.
 
+**For repository sessions** it also needs a GitHub token. That isn't a setting
+here, because a token never goes in this file: it's a Secret you create once,
+`openshell-github-token` in `openshell-poc`, after which the role adds the
+`sandbox-github` provider. See
+[docs/agents.md](../docs/agents.md#working-on-a-github-repository). To look
+inside OpenShell, use `tools/openshell-tui.sh`.
+
 ---
 
 # Optional
@@ -472,7 +498,7 @@ Off by default. Enable only when you want real records written to the
 Cloudflare zone:
 
 ```
-ansible-playbook site.yml -e deploy_external_dns=true
+./run.sh --tags external-dns -e deploy_external_dns=true
 ```
 
 ### `external_dns_domain`
@@ -490,7 +516,7 @@ Publish records through the Cloudflare proxy (orange cloud) so Cloudflare
 terminates TLS with its own `kubernetes.day` certificate — this is what
 avoids the browser cert warning, since the cluster wildcard only covers
 `*.apps`. Requires the zone's SSL/TLS mode to be "Full" (see
-`ansible/README.md`).
+[docs/dashboard.md](../docs/dashboard.md#tls-and-the-cloudflare-proxy)).
 
 ### `dashboard_custom_host`, `devspaces_custom_host`
 

@@ -25,7 +25,7 @@ Prerequisites come with the platform — `deploy_demos` and `demos_autorag`
 are both on by default. If this is a cluster where they were skipped:
 
 ```bash
-ansible-playbook site.yml --tags demos
+./run.sh --tags demos        # from the ansible/ directory
 ```
 
 Check before you present: the Pipeline Server should be Ready, and the

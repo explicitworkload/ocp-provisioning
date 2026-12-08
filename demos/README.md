@@ -88,7 +88,7 @@ rag-eval ──same corpus, same Q&A pattern──▶ rag-judge ──▶ prompt
 They are a role, and it is on by default:
 
 ```bash
-ansible-playbook site.yml --tags demos
+./run.sh --tags demos        # from the ansible/ directory
 ```
 
 The role prepares the shared `rag-eval` namespace once — labelled as a Data
@@ -115,9 +115,11 @@ is worse than no demo at all — the experiments, traces, judges and
 registered model only exist once something has executed. It costs roughly
 ten minutes of build time and some MaaS tokens.
 
-`demos_workbenches` is the one to think about. The L40S workbench holds its
-card for as long as it runs, idle or not, so on a cluster with one spare
-accelerator it blocks training jobs.
+`demos_workbenches` is the one to think about. The GPU workbench holds its
+card for as long as it runs, idle or not, and with a single GPU node the
+served model usually has that card, so the workbench stays Pending. That is
+expected; see "Who gets which GPU" in
+[ansible/docs/platform.md](../ansible/docs/platform.md#gpu-worker).
 
 The per-demo directories keep their manifests and scripts, so each still
 reads and runs on its own; the role is what is maintained.

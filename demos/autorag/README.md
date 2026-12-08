@@ -18,7 +18,7 @@ here is the platform measuring all of them."*
 The prerequisites are an Ansible role, on by default:
 
 ```bash
-ansible-playbook site.yml --tags demos
+./run.sh --tags demos        # from the ansible/ directory
 ```
 
 `deploy_demos` and `demos_autorag` in `group_vars/all.yml` both gate it.
